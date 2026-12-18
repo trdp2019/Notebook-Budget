@@ -1,3 +1,4 @@
+import StorageGuard from "./components/StorageGuard";
 import "./global.css";
 import "./lib/resizeObserverFix";
 
@@ -34,4 +35,8 @@ const App = () => (
   </QueryClientProvider>
 );
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <StorageGuard>
+    <App />
+  </StorageGuard>,
+);
