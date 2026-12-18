@@ -1,14 +1,16 @@
 import { useMonth } from "@/hooks/use-month";
-import { monthTotals } from "@/lib/finance";
-import { useEffect, useMemo, useState } from "react";
+import { dashboard } from "@/lib/finance";
+import { useEffect, useState } from "react";
 import Notebook from "@/components/Notebook";
 import MonthSelector from "@/components/tracker/MonthSelector";
-import EntryList from "@/components/tracker/EntryList";
+import Dashboard from "@/components/tracker/Dashboard";
+import Transactions from "@/components/tracker/Transactions";
+import { useDelete } from "@/hooks/use-delete";
 import { EntryModal } from "@/components/tracker/EntryModal";
-import { getCategories, getMonth, loadData, removeEntry } from "@/lib/storage";
+import { loadData } from "@/lib/storage";
 import type { Entry } from "@/lib/storage";
 import Layout from "@/components/Layout";
-import { AnimatedTabs } from "@/components/ui/animated-tabs";
+
 import { formatINR } from "@/lib/currency";
 import {
   Line,
@@ -22,8 +24,8 @@ import {
 
 export default function Index() {
   const [monthKey, setMonthKey] = useMonth();
-  const [categories, setCategories] = useState<string[]>(getCategories);
-  const [version, setVersion] = useState(0); // trigger refresh when storage changes
+
+  const [, setVersion] = useState(0); // trigger refresh when storage changes
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -34,44 +36,16 @@ export default function Index() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  useEffect(() => {
-    setCategories(getCategories());
-  }, [version]);
-
   const data = loadData();
-  const month = getMonth(data, monthKey);
-  const totals = useMemo(() => monthTotals(month), [month]);
-
-  const sortedEntries = useMemo(() => {
-    return [...month.entries].sort((a, b) => a.date.localeCompare(b.date));
-  }, [month]);
-
-  const visibleEntries = useMemo(
-    () => sortedEntries.filter((e) => !e.planned),
-    [sortedEntries],
-  );
-  const incomes = useMemo(
-    () => visibleEntries.filter((e) => e.type === "income"),
-    [visibleEntries],
-  );
-  const expenses = useMemo(
-    () => visibleEntries.filter((e) => e.type === "expense"),
-    [visibleEntries],
-  );
-
+  const categories = data.settings.categories;
+  const snapshot = dashboard(data, monthKey);
+  const { totals } = snapshot;
+  const { remove } = useDelete(() => setVersion((v) => v + 1));
   const onAdd = (e: Entry) => {
     setMonthKey(e.date.slice(0, 7));
     setVersion((v) => v + 1);
   };
   const [editing, setEditing] = useState<Entry | null>(null);
-  const onEdit = (e: Entry) => {
-    setEditing(e);
-  };
-  const onDelete = (id: string) => {
-    removeEntry(monthKey, id);
-    setVersion((v) => v + 1);
-  };
-
   const chartData = [
     {
       name: "Income",
@@ -92,6 +66,7 @@ export default function Index() {
     >
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
+          <Dashboard month={monthKey} snapshot={snapshot} />
           <Notebook>
             <div className="flex items-center justify-between flex-wrap gap-2 mb-4 relative z-10">
               <h2 className="font-hand text-2xl mr-auto">Entries</h2>
@@ -112,71 +87,11 @@ export default function Index() {
                 />
               </div>
             </div>
-            <AnimatedTabs
-              defaultValue="all"
-              className="mt-1"
-              tabs={[
-                {
-                  value: "all",
-                  label: "All",
-                  content: (
-                    <div>
-                      <div className="hidden xl:grid grid-cols-12 text-xs uppercase tracking-wider text-muted-foreground font-sans pb-2 mb-2">
-                        <div className="col-span-2">Date</div>
-                        <div className="col-span-3">Category</div>
-                        <div className="col-span-4">Note</div>
-                        <div className="col-span-2 text-right">Amount</div>
-                        <div className="col-span-1" />
-                      </div>
-                      <EntryList
-                        entries={visibleEntries}
-                        onEdit={onEdit}
-                        onDelete={onDelete}
-                      />
-                    </div>
-                  ),
-                },
-                {
-                  value: "income",
-                  label: "Income",
-                  content: (
-                    <div>
-                      <div className="hidden xl:grid grid-cols-12 text-xs uppercase tracking-wider text-muted-foreground font-sans pb-2 mb-2">
-                        <div className="col-span-2">Date</div>
-                        <div className="col-span-3">Category</div>
-                        <div className="col-span-4">Note</div>
-                        <div className="col-span-2 text-right">Amount</div>
-                        <div className="col-span-1" />
-                      </div>
-                      <EntryList
-                        entries={incomes}
-                        onEdit={onEdit}
-                        onDelete={onDelete}
-                      />
-                    </div>
-                  ),
-                },
-                {
-                  value: "expense",
-                  label: "Expense",
-                  content: (
-                    <div>
-                      <div className="hidden xl:grid grid-cols-12 text-xs uppercase tracking-wider text-muted-foreground font-sans pb-2 mb-2">
-                        <div className="col-span-2">Date</div>
-                        <div className="col-span-3">Category</div>
-                        <div className="col-span-4">Note</div>
-                        <div className="col-span-2 text-right">Amount</div>
-                        <div className="col-span-1" />
-                      </div>
-                      <EntryList
-                        entries={expenses}
-                        onEdit={onEdit}
-                        onDelete={onDelete}
-                      />
-                    </div>
-                  ),
-                },
-              ]}
+            <Transactions
+              data={data}
+              month={monthKey}
+              onEdit={setEditing}
+              onDelete={remove}
             />
           </Notebook>
           {editing && (

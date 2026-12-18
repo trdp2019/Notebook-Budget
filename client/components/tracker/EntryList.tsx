@@ -7,7 +7,7 @@ import { formatINR } from "@/lib/currency";
 interface Props {
   entries: Entry[];
   onEdit: (entry: Entry) => void;
-  onDelete: (id: string) => void;
+  onDelete: (entry: Entry) => void;
 }
 
 export default function EntryList({ entries, onEdit, onDelete }: Props) {
@@ -24,7 +24,7 @@ export default function EntryList({ entries, onEdit, onDelete }: Props) {
           className="entry-row grid grid-cols-12 items-center gap-1 sm:gap-2 py-1 font-hand"
         >
           <div className="col-span-2 text-sm opacity-80  z-10 whitespace-nowrap">
-            {format(parseISO(e.date), "MMM d")}
+            {format(parseISO(e.date), "MMM d, yy")}
           </div>
           <div className="col-span-3 min-w-0 truncate">{e.category}</div>
           <div className="col-span-4 min-w-0 truncate">{e.note}</div>
@@ -49,7 +49,7 @@ export default function EntryList({ entries, onEdit, onDelete }: Props) {
             <Button
               size="icon"
               variant="ghost"
-              onClick={() => onDelete(e.id)}
+              onClick={() => onDelete(e)}
               aria-label="Delete"
               className="h-8 w-8 md:h-10 md:w-10"
             >

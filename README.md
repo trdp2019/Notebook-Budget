@@ -59,13 +59,22 @@ Build output lives in `dist/spa`.
 
 Happy budgeting — and doodling in the margins! ✍️📘
 
-## v1.1 backups and financial rules
+## v1.2 everyday budgeting
+
+- Home shows the selected month regardless of search filters. Opening balance adds up earlier recorded actuals starting at zero. Closing balance adds this month’s net. Savings rate divides monthly net by actual income and is unavailable when income is zero.
+- Daily allowance divides the remaining expense budget by days left including today, rounded down to the nearest paise. Future months use all days. Planned spending and income are excluded from actual balances.
+- Home searches notes, categories, dates and amounts. Expand Filters for category, planned or actual status, inclusive dates and all-month search. Select a type tab to narrow results. Export CSV downloads these results. Settings exports all transactions as CSV. Spreadsheet text starting with formula characters receives a protective apostrophe.
+- Delete an entry on Home or in the Settings log and choose Undo within 15 seconds on that page. Reloading, switching pages or restoring a backup ends the undo opportunity.
+- Budget templates save positive spending limits and income targets. Apply a named template or copy the previous month after reviewing the amounts. Matching budgets update, unrelated categories stay unchanged and no transactions are created. Deleting a template leaves applied budgets intact.
+- Spending indicators turn amber at 80% and show the excess in red above 100%. Spending without a positive limit is labeled unbudgeted and still counts toward total spending.
+
+## Backups and financial rules
 
 - Home and Analytics show planned transactions separately from actuals. Budget Planning uses those plans as defaults. A manual budget overrides the default for one month, category and transaction type. Use × to reset the override. A manual limit does not create a transaction.
 - Selecting a month persists in the current tab. New entries follow their calendar date. New plans can repeat for 1–120 months including the first month. Each occurrence can be edited separately.
-- Settings exports version 2 JSON with entries, categories and saved budget overrides. Keep a copy outside the browser. The file contains personal financial information in plain text.
+- Settings exports version 3 JSON with entries, categories, saved budget overrides and templates. v1.2 reads v1.1 and original backups. Close older tabs before saving changes, since v1.1 cannot read version 3. Keep a copy outside the browser. The file contains personal financial information in plain text.
 - Existing local records migrate on the first successful save. Misfiled legacy entries move to their dated month. Old budget rows have no type, so the app uses matching transactions, falling back to expense for mixed activity. Without activity, Salary and Freelance default to income. Review migrated budgets, especially mixed categories.
-- Import validates the entire file before offering Merge or Replace. Merge preserves local records on matching IDs and local overrides on matching month, type and category. Older exports omit budgets. Replace discards existing budgets absent from the file.
+- Import validates the entire file before offering Merge or Replace. Merge preserves local records on matching IDs and local overrides on matching month, type and category. Merge also preserves local templates when names match regardless of case. Original unversioned exports omit budgets. Replace discards existing budgets absent from the file.
 - Restore previous snapshot swaps the current notebook with the single pre-import copy stored in the same browser. Clear All Data removes both. If storage is full, export your data before freeing space.
 
 ## Regression checks

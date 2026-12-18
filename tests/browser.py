@@ -30,7 +30,7 @@ with sync_playwright() as pw:
     page.evaluate("sessionStorage.setItem('notebook-selected-month','2026-01')")
     page.reload()
     button("+ Add Expense").click()
-    date = page.locator("input[type=date]")
+    date = page.get_by_role("dialog").locator("input[type=date]")
     assert date.input_value().startswith("2026-01")
     date.fill("2026-01-31")
     page.locator("input[type=number]").fill("300")
@@ -73,8 +73,67 @@ with sync_playwright() as pw:
     button("Merge").click()
     assert data() == backup
 
+    # Repeat the upgrade with a real v1.1-shaped backup.
+    old = {k: v for k, v in backup.items() if k != "templates"}
+    old["version"] = 2
+    upload(old)
+    button("Replace").click()
+    assert data() == backup
+    button("Log").click()
+    button("Delete").click()
+    button("Undo").click()
+    assert data() == backup
+    page.goto(url + "/budget-planning")
+    page.get_by_text("Budget templates", exact=True).click()
+    page.get_by_label("Template name").fill("Essentials")
+    button("Save template").click()
+    button("▶").click()
+    page.get_by_text("Budget templates", exact=True).click()
+    page.get_by_label("Choose template").select_option(label="Essentials")
+    button("Apply to March 2026").click()
+    assert data()["budgets"]["2026-03"] == backup["budgets"]["2026-02"]
+    assert "2026-03" not in data()["months"]
+    button("◀").click()
+    limit = page.get_by_label("Food expense budget", exact=True)
+    limit.fill("200")
+    limit.blur()
+    expect(page.get_by_text("Over by ₹100", exact=False).first).to_be_visible()
+    page.goto(url + "/")
+    expect(page.get_by_text("Food over by ₹100")).to_be_visible()
+    button("Delete").click()
+    expect(button("Edit")).to_have_count(0)
+    button("Undo").click()
+    expect(button("Edit")).to_be_visible()
+    page.get_by_label("Search transactions").fill("FOOD 300")
+    button("Income").click()
+    expect(button("Export CSV")).to_be_disabled()
+    button("Expense").click()
+    expect(button("Export CSV")).to_be_enabled()
+    with page.expect_download() as filtered:
+        button("Export CSV").click()
+    assert "2026-02-01,expense,actual" in filtered.value.path().read_text()
+    page.locator("summary").first.click()
+    page.get_by_label("Entry status").select_option("planned")
+    expect(button("Export CSV")).to_be_disabled()
+    button("Reset filters").click()
+    expect(button("Export CSV")).to_be_enabled()
+    button("▶").click()
+    expect(button("Export CSV")).to_be_disabled()
+    page.get_by_label("Search period").select_option("all")
+    expect(button("Edit")).to_be_visible()
+    button("◀").click()
+    page.goto(url + "/settings")
+    with page.expect_download() as all_csv:
+        button("Export all transactions as CSV").click()
+    assert all_csv.value.path().read_bytes() == filtered.value.path().read_bytes()
+    with page.expect_download() as updated:
+        button("Export Data").click()
+    assert json.loads(updated.value.path().read_text())["templates"][0]["name"] == "Essentials"
+
     for path in ["/", "/analytics", "/budget-planning", "/settings"]:
         page.goto(url + path)
+        if path in ("/","/budget-planning"):
+            page.locator("summary").first.click()
         if path == "/settings":
             button("Log").click()
         expect(page.locator("main")).to_be_visible()
