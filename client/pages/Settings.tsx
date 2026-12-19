@@ -1,3 +1,5 @@
+import { useDelete } from "@/hooks/use-delete";
+import { exportCsv } from "@/lib/transactions";
 import { useEffect, useState, useRef, useMemo } from "react";
 import Notebook from "@/components/Notebook";
 import Layout from "@/components/Layout";
@@ -15,7 +17,6 @@ import {
   hasRecovery,
   recover,
   type AppData,
-  removeEntry,
   type Entry,
 } from "@/lib/storage";
 import { Download, Upload, FileText, Pencil, Trash2 } from "lucide-react";
@@ -32,6 +33,7 @@ export default function Settings() {
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [version, setVersion] = useState(0);
+  const { remove, reset } = useDelete(() => setVersion((v) => v + 1));
   const [logsOpen, setLogsOpen] = useState(false);
   const [editing, setEditing] = useState<Entry | null>(null);
 
@@ -125,6 +127,7 @@ export default function Settings() {
   function apply(action: () => void, text: string) {
     try {
       action();
+      reset();
       setPreview(null);
       setEditing(null);
       setLocalCategories(getCategories());
@@ -285,8 +288,7 @@ export default function Settings() {
                             size="icon"
                             variant="ghost"
                             onClick={() => {
-                              removeEntry(e.monthKey, e.id);
-                              setVersion((v) => v + 1);
+                              remove(e);
                             }}
                             aria-label="Delete"
                             className="h-8 w-8 md:h-10 md:w-10"
@@ -319,6 +321,18 @@ export default function Settings() {
                   <Download className="w-4 h-4 mr-2" />
                   Export Data
                 </Button>
+                <Button
+                  variant="link"
+                  className="font-hand text-blue-700 underline"
+                  disabled={!allEntries.length}
+                  onClick={() => exportCsv(allEntries, "all-transactions")}
+                >
+                  Export all transactions as CSV
+                </Button>
+                <p className="font-hand text-sm">
+                  CSV includes actual and planned entries for every month. Use
+                  JSON to restore budgets and templates.
+                </p>
               </div>
 
               <div className="space-y-2">
@@ -355,7 +369,8 @@ export default function Settings() {
                     0,
                   )}{" "}
                   entries · {Object.values(preview.budgets).flat().length} saved
-                  budgets · {preview.settings.categories.length} categories
+                  budgets · {preview.templates.length} templates ·{" "}
+                  {preview.settings.categories.length} categories
                 </p>
                 {legacyFile && (
                   <p>
@@ -364,9 +379,10 @@ export default function Settings() {
                   </p>
                 )}
                 <p>
-                  Merge keeps local entries with matching IDs and local budgets
-                  for the same month, type and category. Replace removes all
-                  current records. A recovery copy is saved before import.
+                  Merge keeps local templates with matching names, local entries
+                  with matching IDs and local budgets for the same month, type
+                  and category. Replace removes all current records. A recovery
+                  copy is saved before import.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button

@@ -1,5 +1,7 @@
+import Templates from "@/components/tracker/Templates";
+import Spending from "@/components/tracker/Spending";
 import { useMonth } from "@/hooks/use-month";
-import { summarize, difference } from "@/lib/finance";
+import { summarize, difference, templateRows } from "@/lib/finance";
 import { useEffect, useState } from "react";
 import Layout from "@/components/Layout";
 import Notebook from "@/components/Notebook";
@@ -40,10 +42,8 @@ export default function BudgetPlanning() {
   }, []);
 
   const manual = data.budgets[monthKey] ?? [];
-  const { budgets, totalBudget, income, expense, net } = summarize(
-    getMonth(data, monthKey),
-    manual,
-  );
+  const summary = summarize(getMonth(data, monthKey), manual);
+  const { budgets, totalBudget, income, expense, net } = summary;
   const totalSpent = expense.actual,
     totalEarned = income.actual;
   const order = (c: string) =>
@@ -130,6 +130,16 @@ export default function BudgetPlanning() {
               </div>
             </div>
 
+            <div className="font-hand mb-4">
+              <Spending limit={totalBudget} actual={totalSpent} />
+            </div>
+            <Templates
+              key={monthKey}
+              data={data}
+              month={monthKey}
+              rows={templateRows(summary)}
+              refresh={() => refresh((v) => v + 1)}
+            />
             {/* Budget List */}
             <div className="space-y-3">
               {error && (
@@ -187,14 +197,16 @@ export default function BudgetPlanning() {
                     {b.type === "income" ? "Earned" : "Spent"}:{" "}
                     {formatINRNoTrailing(b.actual)}
                   </span>
-                  <span>
-                    {b.type === "income" ? "Remaining" : "Left"}:{" "}
-                    {formatINRNoTrailing(
-                      b.type === "income"
-                        ? Math.max(0, difference(b.budgetAmount, b.actual))
-                        : difference(b.budgetAmount, b.actual),
-                    )}
-                  </span>
+                  {b.type === "expense" ? (
+                    <Spending limit={b.budgetAmount} actual={b.actual} />
+                  ) : (
+                    <span>
+                      Remaining ·{" "}
+                      {formatINRNoTrailing(
+                        Math.max(0, difference(b.budgetAmount, b.actual)),
+                      )}
+                    </span>
+                  )}
                 </div>
               ))}
             </div>

@@ -1,3 +1,11 @@
+import { defaults, filterEntries, transactionsCsv } from "./transactions";
+import {
+  applyBudgets,
+  saveTemplate,
+  deleteTemplate,
+  removeEntry,
+} from "./storage";
+import { templateRows, spending } from "./finance";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearData,
@@ -9,7 +17,7 @@ import {
   setBudget,
   type Entry,
 } from "./storage";
-import { summarize } from "./finance";
+import { dashboard, summarize } from "./finance";
 
 const key = "notebook-expense-tracker-v1";
 const jan = "2026-01";
@@ -201,5 +209,135 @@ describe("backup and recovery", () => {
     expect(localStorage.getItem("other")).toBe("keep");
     expect(loadData().months).toEqual({});
     expect(localStorage.getItem(key + "-recovery")).toBeNull();
+  });
+});
+
+describe("templates", () => {
+  it("upgrades v1.1 backups without losing overrides", () => {
+    restore({ ...legacy, version: 2, budgets: { [jan]: [budget] } });
+    expect(loadData()).toMatchObject({
+      version: 3,
+      templates: [],
+      months: legacy.months,
+      budgets: { [jan]: [budget] },
+    });
+  });
+  it("copies effective limits without creating transactions or dropping unrelated budgets", () => {
+    const summary = summarize(
+      {
+        month: jan,
+        entries: [bonus, food, { ...food, id: "plan", planned: true }],
+      },
+      [budget],
+    );
+    saveTemplate(" Weekdays ", templateRows(summary));
+    expect(loadData().templates).toEqual([
+      { name: "Weekdays", rows: [budget] },
+    ]);
+    const income = { ...budget, type: "income" as const };
+    setBudget(jan, income);
+    setBudget(jan, { ...budget, budgetAmount: 80 });
+    applyBudgets(jan, loadData().templates[0].rows);
+    deleteTemplate("Weekdays");
+    const data = loadData();
+    expect(data.months).toEqual({});
+    expect(data.budgets[jan]).toEqual([income, budget]);
+    expect(data.templates).toEqual([]);
+  });
+  it("preserves local templates on merge and restores the prior snapshot", () => {
+    saveTemplate("Normal", [budget]);
+    const incoming = loadData();
+    incoming.templates[0] = {
+      name: "normal",
+      rows: [{ ...budget, budgetAmount: 555 }],
+    };
+    incoming.templates.push({ name: "Holiday", rows: [budget] });
+    restore(incoming, true);
+    expect(loadData().templates.map((t) => t.name)).toEqual([
+      "Normal",
+      "Holiday",
+    ]);
+    recover();
+    expect(loadData().templates).toEqual([{ name: "Normal", rows: [budget] }]);
+  });
+  it("rejects duplicate names and duplicate limits without changing data", () => {
+    saveTemplate("Normal", [budget]);
+    expect(() => saveTemplate("normal", [budget])).toThrow();
+    expect(() => saveTemplate("other", [budget, budget])).toThrow();
+    expect(loadData().templates).toHaveLength(1);
+  });
+});
+describe("expense limits", () => {
+  it("distinguishes unbudgeted, near, full and overspent", () => {
+    expect(spending(0, 10).status).toBe("unbudgeted");
+    expect(spending(100, 79.99).status).toBe("ok");
+    expect(spending(100, 80).status).toBe("near");
+    expect(spending(100, 100).status).toBe("full");
+    expect(spending(100, 121.01)).toEqual({
+      status: "over",
+      remaining: -21.01,
+      percent: 121,
+    });
+  });
+});
+describe("ledger", () => {
+  it("combines search terms with inclusive date, category and plan filters", () => {
+    const plan = { ...food, id: "planned", note: "Lunch café", planned: true };
+    const rows = [plan, food, bonus];
+    expect(
+      filterEntries(rows, {
+        ...defaults,
+        query: " CAFÉ 300 food ",
+        category: "Food",
+        status: "planned",
+        from: food.date,
+        to: food.date,
+      }),
+    ).toEqual([plan]);
+    expect(filterEntries(rows, { ...defaults, to: "2026-01-30" })).toEqual([]);
+    expect(filterEntries(rows, defaults)).toEqual([food, bonus]);
+  });
+  it("escapes CSV delimiters and formula prefixes, preserving currency precision", () => {
+    const csv = transactionsCsv([
+      { ...bonus, category: " =1+1", note: 'X, "Y"\n₹', amount: 1.2 },
+    ]);
+    expect(csv).toContain(`income,actual,"' =1+1","X, ""Y""\n₹",1.20\r\n`);
+  });
+  it("undo restores one original transaction without reverting later changes", () => {
+    saveEntry(food);
+    const deleted = removeEntry(jan, food.id);
+    saveEntry(bonus);
+    saveEntry(deleted);
+    expect(loadData().months[jan].entries).toEqual([bonus, food]);
+    expect(() => saveEntry(deleted)).toThrow();
+  });
+});
+
+describe("monthly dashboard", () => {
+  it("carries actuals forward and excludes future plans from available funds", () => {
+    restore(legacy);
+    const feb = "2026-02";
+    saveEntry({ ...food, id: "rent", date: feb + "-01" });
+    saveEntry({ ...food, id: "plan", planned: true, date: feb + "-28" });
+    setBudget(feb, budget);
+    const info = dashboard(loadData(), feb, new Date(2026, 1, 26));
+    expect(info).toMatchObject({
+      opening: 4700,
+      closing: 4400,
+      days: 3,
+      daily: 316.66,
+      savingsRate: null,
+    });
+    expect(info.upcoming.map((e) => e.id)).toEqual(["plan"]);
+    const previous = dashboard(loadData(), jan, new Date(2026, 1, 26));
+    expect(previous).toMatchObject({ days: 0, daily: null, savingsRate: 94 });
+  });
+  it("shows category overspending even when the overall budget has room", () => {
+    restore(legacy);
+    setBudget(jan, { ...budget, budgetAmount: 200 });
+    setBudget(jan, { ...budget, category: "Other" });
+    const info = dashboard(loadData(), jan, new Date(2026, 0, 31));
+    expect(info.over.map((b) => b.category)).toEqual(["Food"]);
+    expect(info.daily).toBe(1150);
   });
 });

@@ -29,10 +29,28 @@ const legacy = z.object({
     categories: z.array(name).refine((a) => new Set(a).size === a.length),
   }),
 });
-const schema = legacy.extend({
+const v2 = legacy.extend({
   version: z.literal(2),
   budgets: z.record(month, z.array(budget)),
 });
+const schema = v2.extend({
+  version: z.literal(3),
+  templates: z
+    .array(
+      z.object({
+        name: name.refine((n) => n === n.trim()),
+        rows: z.array(budget).min(1),
+      }),
+    )
+    .refine(
+      (list) =>
+        new Set(list.map((t) => t.name.toLowerCase())).size === list.length,
+    ),
+});
+export interface BudgetTemplate {
+  name: string;
+  rows: Budget[];
+}
 export type Entry = Required<z.infer<typeof entry>>;
 export type EntryType = Entry["type"];
 export type Budget = Required<z.infer<typeof budget>>;
@@ -41,7 +59,8 @@ export interface MonthData {
   entries: Entry[];
 }
 export interface AppData {
-  version: 2;
+  version: 3;
+  templates: BudgetTemplate[];
   months: Record<string, MonthData>;
   settings: { categories: string[] };
   budgets: Record<string, Budget[]>;
@@ -68,8 +87,15 @@ export function parseBackup(input: unknown): AppData {
   const old = !input || typeof input !== "object" || !("version" in input);
   const data = (
     old
-      ? { ...legacy.strict().parse(input), version: 2, budgets: {} }
-      : schema.parse(input)
+      ? {
+          ...legacy.strict().parse(input),
+          version: 3,
+          budgets: {},
+          templates: [],
+        }
+      : input.version === 2
+        ? { ...v2.strict().parse(input), version: 3, templates: [] }
+        : schema.parse(input)
   ) as AppData;
   const seen = new Set<string>();
   const moved: Entry[] = [];
@@ -85,7 +111,10 @@ export function parseBackup(input: unknown): AppData {
     });
   }
   moved.forEach((e) => insert(data, e));
-  for (const rows of Object.values(data.budgets)) {
+  for (const rows of [
+    ...Object.values(data.budgets),
+    ...data.templates.map((t) => t.rows),
+  ]) {
     if (new Set(rows.map(budgetKey)).size !== rows.length)
       throw Error("Duplicate budget");
   }
@@ -171,8 +200,11 @@ export function setBudget(key: string, b: Budget, remove = false) {
 export function removeEntry(key: string, id: string) {
   const data = loadData();
   const m = getMonth(data, key);
+  const removed = m.entries.find((e) => e.id === id);
+  if (!removed) throw Error("Entry no longer exists");
   m.entries = m.entries.filter((e) => e.id !== id);
   save(data);
+  return removed;
 }
 
 // Write a whole series or cross-month move in one storage operation.
@@ -216,6 +248,10 @@ export function restore(input: unknown, merge = false) {
       const keys = new Set(existing.map(budgetKey));
       existing.push(...rows.filter((b) => !keys.has(budgetKey(b))));
     }
+    const names = new Set(current.templates.map((t) => t.name.toLowerCase()));
+    current.templates.push(
+      ...incoming.templates.filter((t) => !names.has(t.name.toLowerCase())),
+    );
     current.settings.categories = Array.from(
       new Set([
         ...current.settings.categories,
@@ -246,4 +282,29 @@ export function rawNotebook() {
   return Object.fromEntries(
     [KEY, RECOVERY, ...legacyKeys()].map((k) => [k, localStorage.getItem(k)]),
   );
+}
+
+export function saveTemplate(label: string, rows: Budget[]) {
+  const data = loadData();
+  const name = label.trim();
+  if (!name || !rows.length)
+    throw Error("Enter a name and set at least one budget.");
+  if (data.templates.some((t) => t.name.toLowerCase() === name.toLowerCase()))
+    throw Error("This name is in use. Choose a different name.");
+  data.templates.push({ name, rows });
+  save(data);
+}
+export function deleteTemplate(name: string) {
+  const data = loadData();
+  data.templates = data.templates.filter((t) => t.name !== name);
+  save(data);
+}
+export function applyBudgets(key: string, rows: Budget[]) {
+  const data = loadData();
+  const updates = new Map(
+    (data.budgets[key] ?? []).map((b) => [budgetKey(b), b]),
+  );
+  for (const b of rows) updates.set(budgetKey(b), b);
+  data.budgets[key] = Array.from(updates.values());
+  save(data);
 }

@@ -1,4 +1,12 @@
-import { budgetKey, type Budget, type MonthData } from "./storage";
+import { getDaysInMonth, parseISO, format } from "date-fns";
+import {
+  getMonthKey,
+  getMonth,
+  type AppData,
+  budgetKey,
+  type Budget,
+  type MonthData,
+} from "./storage";
 
 export const difference = (a: number, b: number) =>
   (Math.round(a * 100) - Math.round(b * 100)) / 100;
@@ -38,3 +46,82 @@ export function summarize(month: MonthData, manual: Budget[] = []) {
   return { ...totals, net, budgets, totalBudget };
 }
 export const monthTotals = (month: MonthData) => summarize(month);
+
+export function templateRows(summary: ReturnType<typeof summarize>): Budget[] {
+  return summary.budgets
+    .filter((b) => b.budgetAmount > 0)
+    .map(({ category, type, budgetAmount }) => ({
+      category,
+      type,
+      budgetAmount,
+    }));
+}
+
+export function spending(limit: number, actual: number) {
+  const remaining = difference(limit, actual);
+  const percent = limit
+    ? Math.floor((Math.round(actual * 100) * 100) / Math.round(limit * 100))
+    : 0;
+  const status = !limit
+    ? "unbudgeted"
+    : remaining < 0
+      ? "over"
+      : remaining === 0
+        ? "full"
+        : percent >= 80
+          ? "near"
+          : "ok";
+  return { remaining, percent, status };
+}
+
+export function dashboard(data: AppData, month: string, now = new Date()) {
+  const selected = getMonth(data, month);
+  const totals = summarize(selected, data.budgets[month]);
+  const { income, expense, net, budgets, totalBudget } = totals;
+  const today = getMonthKey(now);
+  const days =
+    month < today
+      ? 0
+      : getDaysInMonth(parseISO(month + "-01")) -
+        (month === today ? now.getDate() - 1 : 0);
+  const left = difference(totalBudget, expense.actual);
+  const daily =
+    days && totalBudget
+      ? Math.floor(Math.max(0, Math.round(left * 100)) / days) / 100
+      : null;
+  const over = budgets.filter(
+    (b) =>
+      b.type === "expense" && b.budgetAmount > 0 && b.actual > b.budgetAmount,
+  );
+  const unallocated = budgets
+    .filter((b) => b.type === "expense" && !b.budgetAmount)
+    .reduce((n, b) => sum(n, b.actual), 0);
+  const opening = Object.values(data.months)
+    .filter((m) => m.month < month)
+    .reduce(
+      (balance, m) =>
+        m.entries.reduce(
+          (n, e) =>
+            e.planned ? n : sum(n, e.type === "income" ? e.amount : -e.amount),
+          balance,
+        ),
+      0,
+    );
+  const closing = sum(opening, net.actual);
+  const savingsRate = income.actual ? (100 * net.actual) / income.actual : null;
+  const todayDate = format(now, "yyyy-MM-dd");
+  const upcoming = selected.entries
+    .filter((e) => e.type === "expense" && e.planned && e.date >= todayDate)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    totals,
+    days,
+    daily,
+    over,
+    unallocated,
+    opening,
+    closing,
+    savingsRate,
+    upcoming,
+  };
+}
