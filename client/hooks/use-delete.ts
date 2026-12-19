@@ -35,8 +35,12 @@ export function useDelete(refresh: () => void) {
           },
         },
       });
-    } catch {
-      toast.error("Could not delete this entry. Reload and try again.");
+    } catch (e) {
+      toast.error(
+        e instanceof Error && e.name === "Error"
+          ? e.message
+          : "Could not delete this entry. Reload and try again.",
+      );
     }
   }
   return { remove, reset };

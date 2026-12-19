@@ -1,16 +1,18 @@
-import { Entry } from "@/lib/storage";
+import { type Entry, type AppData, accountOf, paidIds } from "@/lib/storage";
 import { Button } from "@/components/ui/button";
 import { format, parseISO } from "date-fns";
 import { Pencil, Trash2 } from "lucide-react";
 import { formatINR } from "@/lib/currency";
 
 interface Props {
+  data: AppData;
   entries: Entry[];
   onEdit: (entry: Entry) => void;
   onDelete: (entry: Entry) => void;
 }
 
-export default function EntryList({ entries, onEdit, onDelete }: Props) {
+export default function EntryList({ data, entries, onEdit, onDelete }: Props) {
+  const paid = paidIds(data);
   return (
     <div>
       {entries.length === 0 && (
@@ -26,14 +28,21 @@ export default function EntryList({ entries, onEdit, onDelete }: Props) {
           <div className="col-span-2 text-sm opacity-80  z-10 whitespace-nowrap">
             {format(parseISO(e.date), "MMM d, yy")}
           </div>
-          <div className="col-span-3 min-w-0 truncate">{e.category}</div>
+          <div className="col-span-3 min-w-0 truncate">
+            {e.category}
+            <small className="block text-muted-foreground">
+              {data.accounts.find((a) => a.id === accountOf(e))?.name}
+            </small>
+          </div>
           <div className="col-span-4 min-w-0 truncate">{e.note}</div>
           <div
             className={`col-span-2 text-right whitespace-nowrap ${e.type === "income" ? "text-emerald-600" : "text-rose-600"}`}
           >
             {formatINR(e.amount)}
             {e.planned && (
-              <span className="ml-2 text-xs text-amber-600">(planned)</span>
+              <span className="ml-2 text-xs text-amber-600">
+                {paid.has(e.id) ? "(settled)" : "(planned)"}
+              </span>
             )}
           </div>
           <div className="col-span-1 flex justify-end gap-0.5 sm:gap-1">

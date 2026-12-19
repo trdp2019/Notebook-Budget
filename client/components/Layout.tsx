@@ -1,6 +1,6 @@
 import { PropsWithChildren, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { NavLink } from "react-router-dom";
 
 interface LayoutProps extends PropsWithChildren {
   headerRight?: ReactNode;
@@ -15,39 +15,34 @@ export default function Layout({
   return (
     <div className={cn("min-h-screen bg-paper min-w-0", className)}>
       <header className="sticky top-0 z-30 backdrop-blur supports-[backdrop-filter]:bg-background/60 bg-background/80 border-b">
-        <div className="mx-auto flex flex-col lg:flex-row items-center justify-between gap-1 px-2 lg:px-8 py-2">
+        <div className="mx-auto flex flex-col xl:flex-row items-center justify-between gap-1 px-2 lg:px-8 py-2">
           <a className="text-2xl font-bold font-hand tracking-[2px]" href="/">
             Notebook Budget
           </a>
-          <nav className="flex items-center justify-around w-full lg:w-auto lg:gap-1">
-            <Button
-              asChild
-              variant="ghost"
-              className="font-hand px-1 lg:px-4 text-base sm:text-[20px] leading-5 font-medium"
-            >
-              <a href="/">Home</a>
-            </Button>
-            <Button
-              asChild
-              variant="ghost"
-              className="font-hand px-1 lg:px-4 text-base sm:text-[20px] leading-5 font-medium"
-            >
-              <a href="/budget-planning">Budget</a>
-            </Button>
-            <Button
-              asChild
-              variant="ghost"
-              className="font-hand px-1 lg:px-4 text-base sm:text-[20px] leading-5 font-medium"
-            >
-              <a href="/analytics">Analytics</a>
-            </Button>
-            <Button
-              asChild
-              variant="ghost"
-              className="font-hand px-1 lg:px-4 text-base sm:text-[20px] leading-5 font-medium"
-            >
-              <a href="/settings">Settings</a>
-            </Button>
+          <nav className="flex flex-wrap justify-center gap-x-4 sm:gap-x-5 font-hand text-lg">
+            {[
+              ["/", "Home"],
+              ["/accounts", "Accounts"],
+              ["/budget-planning", "Budget"],
+              ["/payments", "Payments"],
+              ["/goals", "Goals"],
+              ["/analytics", "Analytics"],
+              ["/settings", "Settings"],
+            ].map(([path, title]) => (
+              <NavLink
+                reloadDocument
+                key={path}
+                to={path}
+                className={({ isActive }) =>
+                  "py-1 " +
+                  (isActive
+                    ? "text-blue-700 underline underline-offset-4"
+                    : "hover:underline")
+                }
+              >
+                {title}
+              </NavLink>
+            ))}
           </nav>
           <div className="flex items-center gap-3">{headerRight}</div>
         </div>

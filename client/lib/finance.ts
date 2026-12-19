@@ -1,3 +1,4 @@
+import { paidIds } from "./storage";
 import { getDaysInMonth, parseISO, format } from "date-fns";
 import {
   getMonthKey,
@@ -96,6 +97,7 @@ export function dashboard(data: AppData, month: string, now = new Date()) {
   const unallocated = budgets
     .filter((b) => b.type === "expense" && !b.budgetAmount)
     .reduce((n, b) => sum(n, b.actual), 0);
+  const initial = data.accounts.reduce((s, a) => sum(s, a.opening), 0);
   const opening = Object.values(data.months)
     .filter((m) => m.month < month)
     .reduce(
@@ -105,13 +107,20 @@ export function dashboard(data: AppData, month: string, now = new Date()) {
             e.planned ? n : sum(n, e.type === "income" ? e.amount : -e.amount),
           balance,
         ),
-      0,
+      initial,
     );
   const closing = sum(opening, net.actual);
   const savingsRate = income.actual ? (100 * net.actual) / income.actual : null;
   const todayDate = format(now, "yyyy-MM-dd");
+  const paid = paidIds(data);
   const upcoming = selected.entries
-    .filter((e) => e.type === "expense" && e.planned && e.date >= todayDate)
+    .filter(
+      (e) =>
+        e.type === "expense" &&
+        e.planned &&
+        !paid.has(e.id) &&
+        e.date >= todayDate,
+    )
     .sort((a, b) => a.date.localeCompare(b.date));
   return {
     totals,
