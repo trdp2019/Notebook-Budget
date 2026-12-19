@@ -44,10 +44,26 @@ export default function Transactions({ data, month, onEdit, onDelete }: Props) {
         <summary className="cursor-pointer text-blue-700">
           Filters · {f.allMonths ? "All months" : "Selected month"} ·{" "}
           {f.status === "both" ? "Actual + planned" : f.status}
+          {f.account
+            ? " · " + data.accounts.find((a) => a.id === f.account)?.name
+            : ""}
           {f.category ? " · " + f.category : ""}
           {f.from || f.to ? " · Date range" : ""}
         </summary>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 my-3 items-end">
+          <select
+            className={style}
+            aria-label="Account filter"
+            value={f.account}
+            onChange={(e) => set({ ...f, account: e.target.value })}
+          >
+            <option value="">All accounts</option>
+            {data.accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
           <select
             aria-label="Category filter"
             className={style}
@@ -145,6 +161,7 @@ export default function Transactions({ data, month, onEdit, onDelete }: Props) {
                 {rows.length ? (
                   <EntryList
                     entries={rows}
+                    data={data}
                     onEdit={onEdit}
                     onDelete={onDelete}
                   />

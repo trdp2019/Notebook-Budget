@@ -216,7 +216,7 @@ describe("templates", () => {
   it("upgrades v1.1 backups without losing overrides", () => {
     restore({ ...legacy, version: 2, budgets: { [jan]: [budget] } });
     expect(loadData()).toMatchObject({
-      version: 3,
+      version: 4,
       templates: [],
       months: legacy.months,
       budgets: { [jan]: [budget] },
@@ -301,7 +301,9 @@ describe("ledger", () => {
     const csv = transactionsCsv([
       { ...bonus, category: " =1+1", note: 'X, "Y"\n₹', amount: 1.2 },
     ]);
-    expect(csv).toContain(`income,actual,"' =1+1","X, ""Y""\n₹",1.20\r\n`);
+    expect(csv).toContain(
+      `income,actual,"Main","' =1+1","X, ""Y""\n₹",1.20\r\n`,
+    );
   });
   it("undo restores one original transaction without reverting later changes", () => {
     saveEntry(food);

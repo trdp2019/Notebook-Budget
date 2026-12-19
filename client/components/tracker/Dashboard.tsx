@@ -69,7 +69,7 @@ export default function Dashboard({
           <p>Opening balance · {money(opening)}</p>
           <p>Closing balance · {money(closing)}</p>
           <p className="text-sm text-muted-foreground">
-            Based on recorded actuals, starting from ₹0.
+            Includes starting balances across all accounts.
           </p>
         </div>
       </div>

@@ -18,7 +18,14 @@ import {
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { Entry, EntryType } from "@/lib/storage";
-import { saveEntry, getMonthKey } from "@/lib/storage";
+import {
+  saveEntry,
+  getMonthKey,
+  loadData,
+  frequencies,
+  type Frequency,
+  paidIds,
+} from "@/lib/storage";
 import { format } from "date-fns";
 
 interface Props {
@@ -40,7 +47,14 @@ export function EntryModal({
   initial,
   onClose,
 }: Props) {
+  const [account, setAccount] = useState(initial?.account ?? "main");
+  const [frequency, setFrequency] = useState<Frequency>("monthly");
   const [open, setOpen] = useState(false);
+  const notebook = useMemo(() => (open ? loadData() : null), [open]);
+  const settled = useMemo(
+    () => initial && notebook && paidIds(notebook).has(initial.id),
+    [initial, notebook],
+  );
   const [date, setDate] = useState(
     initial?.date ?? format(new Date(), "yyyy-MM-dd"),
   );
@@ -57,6 +71,8 @@ export function EntryModal({
 
   const [error, setError] = useState("");
   function reset() {
+    setAccount("main");
+    setFrequency("monthly");
     setDate(
       monthKey && monthKey !== getMonthKey()
         ? monthKey + "-01"
@@ -97,10 +113,15 @@ export function EntryModal({
     }
     const months = planned && recurring ? Number(recurringMonths) : 1;
     if (!Number.isInteger(months) || months < 1 || months > 120) {
-      setError("Choose 1 to 120 whole months.");
+      setError("Choose 1 to 120 whole occurrences.");
       return;
     }
     const first: Entry = {
+      ...(initial?.paidFor ? { paidFor: initial.paidFor } : {}),
+      ...(initial?.series && planned
+        ? { series: initial.series, frequency: initial.frequency }
+        : {}),
+      ...(account === "main" ? {} : { account }),
       id: initial?.id ?? crypto.randomUUID(),
       type,
       date,
@@ -110,7 +131,7 @@ export function EntryModal({
       planned,
     };
     try {
-      saveEntry(first, !!initial, months);
+      saveEntry(first, !!initial, months, frequency);
     } catch {
       setError("Unable to save. Check the date and available browser storage.");
       return;
@@ -141,103 +162,136 @@ export function EntryModal({
         <DialogHeader>
           <DialogTitle className="font-hand text-2xl">{title}</DialogTitle>
         </DialogHeader>
-        <div className="grid gap-4 py-2 font-hand">
-          <div className="grid grid-cols-3 items-center gap-2">
-            <Label className="col-span-1">Date</Label>
-            <Input
-              className="col-span-2"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-3 items-center gap-2">
-            <Label className="col-span-1">Category</Label>
-            <Select value={category} onValueChange={(v) => setCategory(v)}>
-              <SelectTrigger className="col-span-2">
-                <SelectValue placeholder="Select category" />
-              </SelectTrigger>
-              <SelectContent>
-                {categories.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
+        {settled ? (
+          <p>
+            This plan has a linked payment. Delete the linked actual entry to
+            reopen this plan.
+          </p>
+        ) : (
+          <div className="grid gap-4 py-2 font-hand">
+            <label className="grid grid-cols-3 items-center gap-2">
+              Account
+              <select
+                className="col-span-2 bg-transparent min-w-0"
+                value={account}
+                onChange={(e) => setAccount(e.target.value)}
+              >
+                {notebook?.accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-3 items-center gap-2">
-            <Label className="col-span-1">Note</Label>
-            <Input
-              className="col-span-2"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Details"
-            />
-          </div>
-          <div className="grid grid-cols-3 items-center gap-2">
-            <Label className="col-span-1">Amount</Label>
-            <Input
-              className="col-span-2"
-              type="number"
-              step="0.01"
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-            />
-          </div>
-          <label className="flex items-center gap-3">
-            <Checkbox
-              checked={planned}
-              onCheckedChange={(v) => {
-                setPlanned(Boolean(v));
-                if (!v) setRecurring(false);
-              }}
-            />
-            Planned (budget)
-          </label>
-          {planned && !initial && (
+              </select>
+            </label>
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="col-span-1">Recurring</Label>
-              <div className="col-span-2 flex items-center flex-wrap gap-2">
-                <Checkbox
-                  checked={recurring}
-                  onCheckedChange={(v) => setRecurring(Boolean(v))}
-                />
-                {recurring && (
-                  <>
-                    <span className="font-hand">for</span>
-                    <Input
-                      className="w-20"
-                      type="number"
-                      min={1}
-                      step="1"
-                      value={recurringMonths}
-                      onChange={(e) => setRecurringMonths(e.target.value)}
-                    />
-                    <span className="font-hand">months</span>
-                  </>
-                )}
-              </div>
+              <Label className="col-span-1">Date</Label>
+              <Input
+                className="col-span-2"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
             </div>
-          )}
-          {error && (
-            <p role="alert" className="text-red-700">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setOpen(false);
-                onClose?.();
-              }}
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleSubmit}>{initial ? "Save" : "Add"}</Button>
+            <div className="grid grid-cols-3 items-center gap-2">
+              <Label className="col-span-1">Category</Label>
+              <Select value={category} onValueChange={(v) => setCategory(v)}>
+                <SelectTrigger className="col-span-2">
+                  <SelectValue placeholder="Select category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-3 items-center gap-2">
+              <Label className="col-span-1">Note</Label>
+              <Input
+                className="col-span-2"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Details"
+              />
+            </div>
+            <div className="grid grid-cols-3 items-center gap-2">
+              <Label className="col-span-1">Amount</Label>
+              <Input
+                className="col-span-2"
+                type="number"
+                step="0.01"
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
+              />
+            </div>
+            <label className="flex items-center gap-3">
+              <Checkbox
+                disabled={!!initial?.paidFor || !!initial?.series}
+                checked={planned}
+                onCheckedChange={(v) => {
+                  setPlanned(Boolean(v));
+                  if (!v) setRecurring(false);
+                }}
+              />
+              Planned (budget)
+            </label>
+            {planned && !initial && (
+              <div className="grid grid-cols-3 items-center gap-2">
+                <Label className="col-span-1">Recurring</Label>
+                <div className="col-span-2 flex items-center flex-wrap gap-2">
+                  <Checkbox
+                    checked={recurring}
+                    onCheckedChange={(v) => setRecurring(Boolean(v))}
+                  />
+                  {recurring && (
+                    <>
+                      <select
+                        className="bg-transparent"
+                        aria-label="Frequency"
+                        value={frequency}
+                        onChange={(e) =>
+                          setFrequency(e.target.value as Frequency)
+                        }
+                      >
+                        {frequencies.map((f) => (
+                          <option key={f}>{f}</option>
+                        ))}
+                      </select>
+                      <Input
+                        className="w-20"
+                        type="number"
+                        min={1}
+                        step="1"
+                        value={recurringMonths}
+                        onChange={(e) => setRecurringMonths(e.target.value)}
+                      />
+                      <span className="font-hand">occurrences</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+            {error && (
+              <p role="alert" className="text-red-700">
+                {error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setOpen(false);
+                  onClose?.();
+                }}
+              >
+                Cancel
+              </Button>
+              <Button onClick={handleSubmit}>{initial ? "Save" : "Add"}</Button>
+            </div>
           </div>
-        </div>
+        )}
       </DialogContent>
     </Dialog>
   );

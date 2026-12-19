@@ -1,3 +1,4 @@
+import Offline from "@/components/Offline";
 import { useDelete } from "@/hooks/use-delete";
 import { exportCsv } from "@/lib/transactions";
 import { useEffect, useState, useRef, useMemo } from "react";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
+  accountOf,
   getCategories,
   setCategories,
   loadData,
@@ -41,6 +43,7 @@ export default function Settings() {
     setLocalCategories(getCategories());
   }, []);
 
+  const accounts = loadData().accounts;
   const allEntries = useMemo(() => {
     const data = loadData();
     const rows: (Entry & { monthKey: string })[] = [];
@@ -165,6 +168,7 @@ export default function Settings() {
   return (
     <Layout>
       <div className="space-y-6">
+        <Offline />
         {message && (
           <Alert
             className={
@@ -264,7 +268,8 @@ export default function Settings() {
                           {e.planned ? " (plan)" : ""}
                         </div>
                         <div className="col-span-2 min-w-0 truncate">
-                          {e.category}
+                          {e.category} ·{" "}
+                          {accounts.find((a) => a.id === accountOf(e))?.name}
                         </div>
                         <div className="col-span-3 min-w-0 truncate">
                           {e.note}
@@ -368,7 +373,9 @@ export default function Settings() {
                     (n, m) => n + m.entries.length,
                     0,
                   )}{" "}
-                  entries · {Object.values(preview.budgets).flat().length} saved
+                  entries · {preview.accounts.length} accounts ·{" "}
+                  {preview.transfers.length} transfers · {preview.goals.length}{" "}
+                  goals · {Object.values(preview.budgets).flat().length} saved
                   budgets · {preview.templates.length} templates ·{" "}
                   {preview.settings.categories.length} categories
                 </p>
@@ -379,10 +386,11 @@ export default function Settings() {
                   </p>
                 )}
                 <p>
-                  Merge keeps local templates with matching names, local entries
-                  with matching IDs and local budgets for the same month, type
-                  and category. Replace removes all current records. A recovery
-                  copy is saved before import.
+                  Merge keeps local accounts, transfers and goals with matching
+                  IDs, local templates with matching names, local entries with
+                  matching IDs and local budgets for the same month, type and
+                  category. Replace removes all current records. A recovery copy
+                  is saved before import.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button

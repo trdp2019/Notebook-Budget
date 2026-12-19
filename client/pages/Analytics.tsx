@@ -1,3 +1,4 @@
+import Trends from "@/components/Trends";
 import { useMonth } from "@/hooks/use-month";
 import { monthTotals } from "@/lib/finance";
 import { useMemo } from "react";
@@ -77,6 +78,7 @@ export default function Analytics() {
     <Layout
       headerRight={<MonthSelector value={monthKey} onChange={setMonthKey} />}
     >
+      <Trends data={data} month={monthKey} />
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <Notebook>

@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     assert data() == backup
 
     # Repeat the upgrade with a real v1.1-shaped backup.
-    old = {k: v for k, v in backup.items() if k != "templates"}
+    old = {k: v for k, v in backup.items() if k in ("months","settings","budgets")}
     old["version"] = 2
     upload(old)
     button("Replace").click()
@@ -130,8 +130,66 @@ with sync_playwright() as pw:
         button("Export Data").click()
     assert json.loads(updated.value.path().read_text())["templates"][0]["name"] == "Essentials"
 
-    for path in ["/", "/analytics", "/budget-planning", "/settings"]:
-        page.goto(url + path)
+    # Load a v1.2 export and populate a second account before going offline.
+    v3 = {k:v for k,v in data().items() if k in ("months","settings","budgets","templates")}
+    upload(dict(v3, version=3))
+    button("Replace").click()
+    assert data()["accounts"][0]["id"] == "main"
+    expect(page.get_by_text("Ready for offline use.")).to_be_visible(timeout=20000)
+    assert page.evaluate("navigator.serviceWorker.controller !== null")
+    assert page.evaluate("document.querySelector('link[rel=manifest]').href.endsWith('/manifest.webmanifest')")
+    page.context.set_offline(True)
+    assert page.goto(url + "/accounts").from_service_worker
+    page.get_by_label("Account name").fill("Bank")
+    page.get_by_label("Starting balance").fill("10000")
+    button("Add account").click()
+    page.get_by_label("From account").select_option(label="Bank")
+    page.get_by_label("To account").select_option(label="Main")
+    page.get_by_label("Transfer amount").fill("2500")
+    button("Record transfer").click()
+    assert len(data()["transfers"]) == 1
+    expect(page.get_by_text("Combined balance · ₹9,700.00")).to_be_visible()
+    page.goto(url + "/goals")
+    page.get_by_label("Goal name").fill("New bicycle")
+    page.get_by_role("combobox",name="Account",exact=True).first.select_option(label="Bank")
+    page.get_by_label("Target amount").fill("5000")
+    button("Create goal").click()
+    page.get_by_label("Contribution").fill("500")
+    button("Update savings").click()
+    assert data()["goals"][0]["saved"] == 500
+    page.goto(url + "/payments")
+    page.get_by_label("Description").fill("Monthly bill")
+    page.get_by_role("combobox",name="Account",exact=True).first.select_option(label="Bank")
+    page.get_by_label("First due date").fill("2026-01-31")
+    page.get_by_label("Payment amount").fill("50")
+    page.get_by_label("Occurrences").fill("3")
+    button("Create schedule").click()
+    expect(button("Mark paid")).to_have_count(3)
+    page.get_by_label("Payment date").first.fill("2026-01-31")
+    button("Mark paid").first.click()
+    expect(button("Mark paid")).to_have_count(2)
+    button("Paid").click()
+    expect(page.get_by_text("₹50.00 on 2026-01-31")).to_be_visible()
+    page.goto(url + "/analytics")
+    page.get_by_label("Trend account").select_option(label="Bank")
+    page.get_by_label("Trend period").select_option("3")
+    expect(page.get_by_text("Spent · ₹50",exact=True)).to_be_visible()
+    page.get_by_label("Metric").select_option("balance")
+    page.goto(url + "/")
+    page.reload()
+    expect(page.get_by_text("Closing balance · ₹9,650")).to_be_visible()
+    page.goto(url + "/settings")
+    with page.expect_download() as complete:
+        button("Export Data").click()
+    saved = json.loads(complete.value.path().read_text())
+    button("Clear All Data").click()
+    upload(saved)
+    button("Replace").click()
+    assert data() == saved
+    print("Offline ledger and v2 backup passed")
+
+    for path in ["/", "/analytics", "/budget-planning", "/settings", "/accounts", "/goals", "/payments"]:
+        assert page.goto(url + path).from_service_worker
         if path in ("/","/budget-planning"):
             page.locator("summary").first.click()
         if path == "/settings":
